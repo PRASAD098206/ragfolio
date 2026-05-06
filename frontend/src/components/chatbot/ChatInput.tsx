@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import type { FormEvent } from 'react'
 import { motion } from 'framer-motion'
 
@@ -8,12 +8,20 @@ interface ChatInputProps {
   isFirstTime?: boolean
 }
 
-// @ts-ignore
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-
 export function ChatInput({ onSend, disabled, isFirstTime }: ChatInputProps) {
   const [value, setValue] = useState('')
   const [isListening, setIsListening] = useState(false)
+  const recognitionRef = useRef<any>(null)
+
+  // Cleanup recognition on unmount
+  useEffect(() => {
+    return () => {
+      if (recognitionRef.current) {
+        recognitionRef.current.abort()
+        recognitionRef.current = null
+      }
+    }
+  }, [])
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault()
@@ -25,29 +33,50 @@ export function ChatInput({ onSend, disabled, isFirstTime }: ChatInputProps) {
   }
 
   const handleMicClick = () => {
+    // Check for SpeechRecognition support inside handler (safe for all envs)
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+
     if (!SpeechRecognition) {
-      alert("Your browser does not support Speech Recognition.")
+      alert('Your browser does not support Speech Recognition.')
       return
     }
 
-    if (isListening) return
+    // Toggle: if currently listening, stop it
+    if (isListening) {
+      if (recognitionRef.current) {
+        recognitionRef.current.stop()
+        recognitionRef.current = null
+      }
+      setIsListening(false)
+      return
+    }
 
     const recognition = new SpeechRecognition()
     recognition.lang = 'en-US'
     recognition.interimResults = false
     recognition.maxAlternatives = 1
+    recognition.continuous = false
 
     recognition.onstart = () => setIsListening(true)
+
     recognition.onresult = (event: any) => {
       const transcript = event.results[0][0].transcript
       setValue((prev) => (prev ? prev + ' ' + transcript : transcript).trim())
     }
-    recognition.onerror = (event: any) => {
-      console.error("Speech recognition error", event.error)
-      setIsListening(false)
-    }
-    recognition.onend = () => setIsListening(false)
 
+    recognition.onerror = (event: any) => {
+      console.error('Speech recognition error', event.error)
+      setIsListening(false)
+      recognitionRef.current = null
+    }
+
+    recognition.onend = () => {
+      setIsListening(false)
+      recognitionRef.current = null
+    }
+
+    recognitionRef.current = recognition
     recognition.start()
   }
 
@@ -60,15 +89,15 @@ export function ChatInput({ onSend, disabled, isFirstTime }: ChatInputProps) {
         className="flex-1 relative flex items-center"
         animate={isFirstTime ? {
           boxShadow: [
-            "0 0 0px 0px rgba(59, 130, 246, 0)",
-            "0 0 20px 2px rgba(59, 130, 246, 0.3)",
-            "0 0 0px 0px rgba(59, 130, 246, 0)"
-          ]
+            '0 0 0px 0px rgba(59, 130, 246, 0)',
+            '0 0 20px 2px rgba(59, 130, 246, 0.3)',
+            '0 0 0px 0px rgba(59, 130, 246, 0)',
+          ],
         } : {}}
         transition={isFirstTime ? {
           duration: 2,
           repeat: Infinity,
-          ease: "easeInOut"
+          ease: 'easeInOut',
         } : {}}
         style={{ borderRadius: '12px' }}
       >
@@ -76,8 +105,8 @@ export function ChatInput({ onSend, disabled, isFirstTime }: ChatInputProps) {
           type="text"
           value={value}
           onChange={(e) => setValue(e.target.value)}
-          placeholder={isListening ? "Listening..." : "Ask anything about the portfolio..."}
-          disabled={disabled || isListening}
+          placeholder={isListening ? 'Listening… click 🎤 to stop' : 'Ask anything about the portfolio...'}
+          disabled={disabled}
           className="w-full bg-zinc-900/80 border border-zinc-800 rounded-xl pl-4 pr-12 py-3 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-2 focus:ring-blue-500/50 focus:border-blue-500/50 transition-all"
         />
         <button
@@ -85,14 +114,18 @@ export function ChatInput({ onSend, disabled, isFirstTime }: ChatInputProps) {
           onClick={handleMicClick}
           disabled={disabled}
           className={`absolute right-3 p-1.5 rounded-lg transition-colors ${
-            isListening ? 'text-red-500 bg-red-500/10' : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
+            isListening
+              ? 'text-red-500 bg-red-500/10'
+              : 'text-zinc-400 hover:text-white hover:bg-zinc-800'
           }`}
-          title="Voice input"
+          title={isListening ? 'Stop listening' : 'Voice input'}
         >
           {isListening ? (
             <span className="relative flex h-4 w-4">
-              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
-              <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500 text-[10px] items-center justify-center text-white">🎤</span>
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-4 w-4 bg-red-500 text-[10px] items-center justify-center text-white">
+                🎤
+              </span>
             </span>
           ) : (
             <span>🎤</span>
